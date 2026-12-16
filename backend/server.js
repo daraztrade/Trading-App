@@ -1615,6 +1615,8 @@ function slimTrade(t) {
     currency: t.currency || 'PKR',
     direction: t.direction,
     stake: Number(t.stake),
+    payoutPercent: Number(t.payoutPercent),
+    durationSeconds: Number(t.durationSeconds ?? t.duration),
     entryPrice: t.entryPrice,
     exitPrice: t.exitPrice,
     profit: t.profit,
@@ -1729,7 +1731,7 @@ app.get('/api/admin/overview/light', requireAuth(['MAIN_ADMIN', 'SUB_ADMIN']), a
 
 const TRADER_LIST_SQL = `id, username, email, firstName, lastName, mobile, currency, invitationCode, subAdminId,
   status, balance, frozenBalance, inOrderBalance, creditScore, tradeOutcome, createdAt, role`;
-const TRADE_LIST_SQL = `id, userId, username, pair, currency, direction, stake, entryPrice, exitPrice, profit, status, durationSeconds, createdAt, expiresAt, settledAt, outcomeOverride`;
+const TRADE_LIST_SQL = `id, userId, username, pair, currency, direction, stake, payoutPercent, entryPrice, exitPrice, profit, status, durationSeconds, createdAt, expiresAt, settledAt, outcomeOverride`;
 const WITHDRAWAL_LIST_SQL = `id, userId, username, amount, currency, method, accountDetails, rejectReason, status, createdAt`;
 const TICKET_LIST_SQL = `id, userId, username, subject, message, reply, repliedBy, status, createdAt`;
 const INVITE_LIST_SQL = `code, createdBy, createdByUsername, label, maxUses, useCount, status, usedByUserId, usedByUsername, usedAt, createdAt`;

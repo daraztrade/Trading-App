@@ -3140,10 +3140,16 @@
     }
   }
 
+  function tradeDurationLabel(trade) {
+    const seconds = Number(trade.durationSeconds ?? trade.duration);
+    if (!Number.isFinite(seconds) || seconds <= 0) return '—';
+    return `${seconds} sec`;
+  }
+
   function buildTradesTable(list, isRunning, allowLiveControls = false) {
     if (!list.length) return '<p style="color:#94a3b8;margin:8px 0;">No trades found.</p>';
     return `<table class="mobile-stack">
-      <thead><tr><th>ID</th><th>TRADER</th><th>PAIR &amp; SIDE</th><th>CURRENCY &amp; STAKE</th><th>PAYOUT</th><th>TIME / STATUS</th><th>ADMIN CONTROL</th></tr></thead>
+      <thead><tr><th>ID</th><th>TRADER</th><th>PAIR &amp; SIDE</th><th>CURRENCY &amp; STAKE</th><th>DURATION</th><th>PAYOUT</th><th>TIME / STATUS</th><th>ADMIN CONTROL</th></tr></thead>
       <tbody>
         ${list.map(t => {
           const active = t.status === 'RUNNING';
@@ -3157,7 +3163,8 @@
             <td data-label="Trader"><a href="javascript:void(0)" onclick="openUserDetail('${t.userId}')" style="color:#fb923c;text-decoration:none;font-weight:700;">@${t.username}</a></td>
             <td data-label="Pair & Side">${t.pair} (<strong>${sideLabel}</strong>)</td>
             <td data-label="Currency & Stake"><span class="invite-pill" style="margin-top:0;margin-right:6px;">${t.currency || 'PKR'}</span><strong>${Number(t.stake).toLocaleString()}</strong></td>
-            <td data-label="Payout">+${t.payoutPercent}%</td>
+            <td data-label="Duration">${tradeDurationLabel(t)}</td>
+            <td data-label="Payout">${Number.isFinite(Number(t.payoutPercent)) ? `+${t.payoutPercent}%` : '—'}</td>
             <td data-label="Status">${active ? `<span class="tag tag-run">${rem}s left</span>` : `<span class="tag ${tagCls}">${t.status}</span>`}</td>
             <td data-label="Admin Control">${showControls ? `
               <button class="btn-sm btn-win" onclick="setTradeOutcome('${t.id}','WIN')">Force Win</button>

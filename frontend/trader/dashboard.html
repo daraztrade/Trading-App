@@ -1062,7 +1062,7 @@
           <div class="field">
             <label>Select Trading Currency</label>
             <select id="tradeCurrencySelect" onchange="onCurrencySelectChange(this.value)">
-              <option value="PKR" selected>PKR — Pakistani Rupee</option>
+              <option value="BTC" selected>BTC-USD</option>
             </select>
           </div>
 
@@ -1076,7 +1076,7 @@
           </div>
 
           <div class="field">
-            <label>Trade Amount (<span id="stakeCurrencyLbl">PKR</span>)</label>
+            <label>Trade Amount (<span id="stakeCurrencyLbl">BTC-USD</span>)</label>
             <input type="number" id="tradeStakeInput" value="500" min="10" step="any" inputmode="decimal" oninput="updateEstReturn()" />
             <div class="quick-stakes">
               <button type="button" class="qs-btn" onclick="setStake(100)">100</button>
@@ -1089,11 +1089,11 @@
           <div class="order-summary">
             <div class="order-summary-row">
               <span>Selected Currency:</span>
-              <strong id="orderCurrSummary" style="color:#a5b4fc;">PKR</strong>
+              <strong id="orderCurrSummary" style="color:#a5b4fc;">BTC-USD</strong>
             </div>
             <div class="order-summary-row">
               <span>Estimated Payout:</span>
-              <strong id="estPayoutDisplay" style="color:#10b981;">625.00 PKR</strong>
+              <strong id="estPayoutDisplay" style="color:#10b981;">625.00 BTC-USD</strong>
             </div>
           </div>
 
@@ -1293,7 +1293,7 @@
   }
 
   const ALL_TRADING_PAIRS = [
-    'BTC_USDT', 'BTS_USDT',
+    'BTC_USDT',
     'BTC_PKR',
     'ETH_USDT', 'BNB_USDT', 'SOL_USDT',
     'USDC_USDT', 'DOGE_USDT', 'TRX_USDT', 'XRP_USDT', 'ADA_USDT',
@@ -1303,8 +1303,8 @@
     'SUI_USDT', 'FIL_USDT', 'ETC_USDT', 'ALGO_USDT', 'ARB_USDT',
     'OP_USDT', 'INJ_USDT', 'TIA_USDT', 'SEI_USDT', 'RENDER_USDT',
     'FET_USDT', 'AAVE_USDT', 'MKR_USDT', 'VET_USDT', 'HBAR_USDT',
-    'ICP_USDT', 'GRT_USDT', 'SAND_USDT', 'MANA_USDT', 'AXS_USDT',
-    'THETA_USDT', 'EGLD_USDT', 'XTZ_USDT', 'EOS_USDT', 'KAVA_USDT'
+    'ICP_USDT', 'GRT_USDT', 'SAND_USDT', 'MANA_USDT', 'BTS_USDT',
+    'AXS_USDT', 'THETA_USDT', 'EGLD_USDT', 'XTZ_USDT', 'EOS_USDT', 'KAVA_USDT'
   ];
 
   function pairDisplayLabel(pair, compact = false) {
@@ -1726,10 +1726,21 @@
       opts.push({ code, label: currencyOptionLabel(c) });
     });
     if (!codes.has('PKR')) opts.unshift({ code: 'PKR', label: 'PKR — Pakistani Rupee' });
-    sel.innerHTML = opts.map((o) =>
+    const btc = opts.filter((o) => o.code === 'BTC');
+    const bts = opts.filter((o) => o.code === 'BTS');
+    const rest = opts.filter((o) => o.code !== 'BTC' && o.code !== 'BTS');
+    const tailCount = Math.min(6, rest.length);
+    const ordered = [
+      ...btc,
+      ...rest.slice(0, rest.length - tailCount),
+      ...bts,
+      ...rest.slice(rest.length - tailCount)
+    ];
+    sel.innerHTML = ordered.map((o) =>
       `<option value="${o.code}">${o.label}</option>`
     ).join('');
-    sel.value = codes.has(String(current).toUpperCase()) ? String(current).toUpperCase() : 'PKR';
+    const wanted = String(current).toUpperCase();
+    sel.value = ordered.some((o) => o.code === wanted) ? wanted : (btc.length ? 'BTC' : 'PKR');
   }
 
   async function loadTraderCurrencies() {
@@ -1755,7 +1766,7 @@
     }
 
     const preferred = dashState?.user?.currency || 'PKR';
-    fillCurrencySelect(document.getElementById('tradeCurrencySelect'), list, preferred);
+    fillCurrencySelect(document.getElementById('tradeCurrencySelect'), list, 'BTC');
     fillCurrencySelect(document.getElementById('wdrCurrencySelect'), list, preferred);
     const curr = document.getElementById('tradeCurrencySelect').value || 'PKR';
     const shown = displayCurrency(curr);
@@ -2164,11 +2175,6 @@
     document.getElementById('wdrAvailNotice').textContent = `${availBal.toLocaleString()} PKR`;
     document.getElementById('wdrFrozenNotice').textContent = `${frozenBal.toLocaleString()} PKR`;
 
-    if (document.activeElement.id !== 'tradeCurrencySelect') {
-      document.getElementById('tradeCurrencySelect').value = curr;
-      document.getElementById('stakeCurrencyLbl').textContent = displayCurrency(curr);
-      document.getElementById('orderCurrSummary').textContent = displayCurrency(curr);
-    }
     if (document.activeElement.id !== 'wdrCurrencySelect') {
       document.getElementById('wdrCurrencySelect').value = curr;
       document.getElementById('wdrCurrLbl').textContent = displayCurrency(curr);
