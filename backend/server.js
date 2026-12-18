@@ -163,6 +163,13 @@ pool.on('error', (err) => {
   console.error('Unexpected Postgres pool error:', err.message);
 });
 
+// A dropped Supabase connection rejects the in-flight request. Keep the
+// process up so one blip does not take the trading app offline.
+process.on('unhandledRejection', (err) => {
+  const message = err && err.message ? err.message : err;
+  console.error('Unhandled rejection (server kept running):', message);
+});
+
 function toPg(sql, args = []) {
   let i = 0;
   const text = String(sql).replace(/\?/g, () => `$${++i}`);

@@ -1314,6 +1314,30 @@
     return String(pair || '').replace('_', '/');
   }
 
+  function pairForCurrency(code) {
+    const c = String(code || '').toUpperCase();
+    if (c === 'BTC' || c === 'BTC-USD') return 'BTC_USDT';
+    if (c === 'BTS' || c === 'BTS-USD') return 'BTS_USDT';
+    const candidate = `${c}_USDT`;
+    return ALL_TRADING_PAIRS.includes(candidate) ? candidate : null;
+  }
+
+  function applyPairForCurrency(code) {
+    const pair = pairForCurrency(code);
+    const sel = document.getElementById('pairSelector');
+    if (!pair || !sel) return sel?.value || pair || 'BTC_USDT';
+    if (sel.value !== pair) {
+      const search = document.getElementById('pairSearchInput');
+      if (search && search.value) {
+        search.value = '';
+        populatePairsDropdown();
+      }
+      sel.value = pair;
+      onPairChange();
+    }
+    return sel.value || pair;
+  }
+
   function populatePairsDropdown(filterText = '') {
     const sel = document.getElementById('pairSelector');
     const currentVal = sel.value || 'BTC_USDT';
@@ -1778,6 +1802,7 @@
 
   async function onCurrencySelectChange(curr) {
     document.getElementById('tradeCurrencySelect').value = curr;
+    applyPairForCurrency(curr);
     document.getElementById('wdrCurrencySelect').value = curr;
     const shown = displayCurrency(curr);
     document.getElementById('stakeCurrencyLbl').textContent = shown;
@@ -1981,8 +2006,8 @@
     }
     if (trackedRunningId) return showToast('A trade is already running. Please wait.', true);
 
-    const pair = document.getElementById('pairSelector').value;
     const currency = document.getElementById('tradeCurrencySelect').value || 'PKR';
+    const pair = applyPairForCurrency(currency);
     const stake = Number(document.getElementById('tradeStakeInput').value);
     if (!stake || stake < 10) return showToast('Minimum trade amount is 10.', true);
 
@@ -2007,8 +2032,8 @@
     }
     if (!pendingDirection) return;
     const direction = pendingDirection;
-    const pair = document.getElementById('pairSelector').value;
     const currency = document.getElementById('tradeCurrencySelect').value || 'PKR';
+    const pair = applyPairForCurrency(currency);
     const stake = Number(document.getElementById('tradeStakeInput').value);
     const btn = document.getElementById('confirmPlaceBtn');
     btn.disabled = true;
