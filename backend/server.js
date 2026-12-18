@@ -2392,6 +2392,76 @@ app.post('/api/admin/deposits/:id/review', requireAuth(['MAIN_ADMIN', 'SUB_ADMIN
   res.json({ message: `Deposit ${status}.` });
 });
 
+app.post('/api/admin/withdrawals/:id/details', requireAuth(['MAIN_ADMIN', 'SUB_ADMIN']), async (req, res) => {
+  if (req.user.role === 'SUB_ADMIN' && req.user.permissions?.canApproveWithdrawals === false) {
+    return res.status(403).json({ error: 'You do not have permission to edit withdrawals. Contact Main Admin.' });
+  }
+
+  const currency = cleanStr(req.body.currency, 10).toUpperCase();
+  const method = cleanStr(req.body.method, 40);
+  const accountDetails = cleanStr(req.body.accountDetails, 240);
+  const numAmount = Number(req.body.amount);
+  if (!Number.isFinite(numAmount) || numAmount < 100) {
+    return res.status(400).json({ error: 'Minimum withdrawal amount is 100.' });
+  }
+  if (!currency) return res.status(400).json({ error: 'Enter a currency.' });
+  if (!['JazzCash', 'EasyPaisa', 'Bank'].includes(method) || accountDetails.length < 8) {
+    return res.status(400).json({ error: 'Enter complete withdrawal account details.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query('SELECT * FROM withdrawals WHERE id = $1 FOR UPDATE', [req.params.id]);
+    const row = current.rows[0];
+    if (!row || String(row.status).toUpperCase() !== 'PENDING') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Only a pending withdrawal can be edited.' });
+    }
+
+    const userId = row.userid || row.userId;
+    const oldAmount = Number(row.amount);
+    const delta = Number((numAmount - oldAmount).toFixed(2));
+    if (delta > 0) {
+      const balRes = await client.query(
+        `UPDATE users
+         SET balance = ROUND((balance - $1)::numeric, 2)
+         WHERE id = $2 AND balance >= $1
+         RETURNING balance`,
+        [delta, userId]
+      );
+      if (balRes.rowCount === 0) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Trader does not have enough available balance for this amount.' });
+      }
+    } else if (delta < 0) {
+      await client.query(
+        `UPDATE users
+         SET balance = ROUND((balance + $1)::numeric, 2)
+         WHERE id = $2`,
+        [Math.abs(delta), userId]
+      );
+    }
+
+    await client.query(
+      `UPDATE withdrawals
+       SET amount = $1, currency = $2, method = $3, accountDetails = $4
+       WHERE id = $5 AND status = 'PENDING'`,
+      [numAmount, currency, method, accountDetails, req.params.id]
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    try { await client.query('ROLLBACK'); } catch (_) {}
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  await logAudit(req.user, 'EDIT_WITHDRAWAL', req.body.username || req.params.id, `${req.params.id} amount ${numAmount} ${currency} via ${method}`);
+  broadcastEvent('WITHDRAWAL_UPDATED', { id: req.params.id });
+  res.json({ message: 'Withdrawal details updated.' });
+});
+
 app.post('/api/admin/withdrawals/:id/review', requireAuth(['MAIN_ADMIN', 'SUB_ADMIN']), async (req, res) => {
   // Sub Admins may approve/reject withdrawals (enabled via canApproveWithdrawals; default on).
   if (req.user.role === 'SUB_ADMIN' && req.user.permissions?.canApproveWithdrawals === false) {

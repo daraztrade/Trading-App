@@ -568,6 +568,22 @@
       align-items: start;
     }
     .table-wrap { overflow-x: auto; }
+    #withdrawalsTable { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    #withdrawalsTable table { min-width: 1120px; }
+    .wdr-actions {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      flex-wrap: nowrap;
+    }
+    .wdr-actions .btn-sm,
+    .wdr-actions .btn-details {
+      margin: 0;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
     table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
     th {
       text-align: left;
@@ -820,6 +836,35 @@
         width: 100%;
         margin: 0;
         min-height: 40px;
+      }
+      #withdrawalsTable .mobile-stack thead { display: table-header-group; }
+      #withdrawalsTable .mobile-stack { display: table; width: max-content; min-width: 1120px; }
+      #withdrawalsTable .mobile-stack tbody { display: table-row-group; }
+      #withdrawalsTable .mobile-stack tr {
+        display: table-row;
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        padding: 0;
+        margin: 0;
+      }
+      #withdrawalsTable .mobile-stack td {
+        display: table-cell;
+        width: auto;
+        text-align: left;
+        padding: 13px 14px;
+        border-bottom: 1px solid rgba(255,255,255,0.06);
+      }
+      #withdrawalsTable .mobile-stack td::before { content: none; }
+      #withdrawalsTable .mobile-stack td[data-label="Action"] {
+        flex-direction: row;
+        align-items: center;
+        overflow: visible;
+      }
+      #withdrawalsTable .wdr-actions .btn-sm,
+      #withdrawalsTable .wdr-actions .btn-details {
+        width: auto;
+        min-height: 34px;
       }
       .mobile-stack td[data-label="Trade Mode"] .mode-switch { width: 100%; }
       .mobile-stack td[data-label="Trade Mode"] .mode-switch button { flex: 1; min-height: 40px; }
@@ -3022,7 +3067,7 @@
           <span class="tag ${w.status==='APPROVED'?'tag-win':w.status==='REJECTED'?'tag-loss':'tag-run'}">${w.status}</span>
           ${w.status==='REJECTED' && w.rejectReason ? `<div style="color:#fca5a5;font-size:0.75rem;margin-top:6px;max-width:240px;">Reason: ${String(w.rejectReason).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>` : ''}
         </td>
-        <td data-label="Action">${w.status==='PENDING' ? `<button class="btn-sm btn-win" onclick="reviewWithdrawal('${w.id}','APPROVE')">Approve</button><button class="btn-sm btn-loss" onclick="reviewWithdrawal('${w.id}','REJECT')">Reject</button>` : '-'}</td>
+        <td data-label="Action"><div class="wdr-actions"><button class="btn-details" style="font-size:0.72rem;padding:5px 8px;" onclick="openWithdrawalDetails('${w.id}')">Details</button>${w.status==='PENDING' ? `<button class="btn-sm btn-win" onclick="reviewWithdrawal('${w.id}','APPROVE')">Approve</button><button class="btn-sm btn-loss" onclick="reviewWithdrawal('${w.id}','REJECT')">Reject</button>` : ''}</div></td>
       </tr>`).join('')}
       </tbody></table>` : `<p style="color:#94a3b8;">No ${statusFilter === 'ALL' ? '' : statusFilter.toLowerCase()} withdrawals found.</p>`;
   }
@@ -3489,6 +3534,7 @@
     document.getElementById('modalBody').innerHTML = bodyHtml;
     const btn = document.getElementById('modalConfirmBtn');
     setModalConfirmLoading(false);
+    btn.textContent = 'Confirm';
     btn.onclick = async () => {
       if (btn.disabled) return;
       try {
@@ -3723,6 +3769,87 @@
     } else {
       showToast('Withdrawal approved');
     }
+    fetchAdminOverview();
+  }
+
+  function parseWdrAccountDetails(details) {
+    const raw = String(details || '');
+    const title = (raw.match(/Title:\s*([^|]+)/i) || [])[1]?.trim() || '';
+    const bank = (raw.match(/Bank:\s*([^|]+)/i) || [])[1]?.trim() || '';
+    const number = (raw.match(/Account(?:\/IBAN)?:\s*([^|]+)/i) || [])[1]?.trim()
+      || (raw.match(/Account:\s*([^|]+)/i) || [])[1]?.trim()
+      || '';
+    return { title, bank, number };
+  }
+
+  function toggleAdminWdrBank() {
+    const method = document.getElementById('wdrEditMethod')?.value;
+    const bankField = document.getElementById('wdrEditBankField');
+    const numLbl = document.getElementById('wdrEditNumberLbl');
+    if (bankField) bankField.style.display = method === 'Bank' ? 'block' : 'none';
+    if (numLbl) numLbl.textContent = method === 'Bank' ? 'Account / IBAN' : 'Account number';
+  }
+
+  function openWithdrawalDetails(id) {
+    const w = (adminData?.withdrawals || []).find((x) => x.id === id);
+    if (!w) return showToast('Withdrawal not found', true);
+    const parsed = parseWdrAccountDetails(w.accountDetails);
+    const pending = w.status === 'PENDING';
+    const inputStyle = 'width:100%;background:#131b2e;border:1px solid rgba(255,255,255,0.12);color:#fff;padding:10px 12px;border-radius:8px;';
+    const lock = pending ? '' : 'disabled';
+    openCustomModal(
+      `Withdrawal ${w.id}`,
+      `<p style="color:#94a3b8;font-size:0.82rem;margin-top:0;">@${escapeHtml(w.username)} · ${escapeHtml(w.status)}${pending ? '. Saving a different amount adjusts the trader available balance.' : '. This request is already reviewed.'}</p>
+      <div class="field"><label>Currency</label><input id="wdrEditCurrency" ${lock} value="${escapeHtml(w.currency || 'PKR')}" style="${inputStyle}" /></div>
+      <div class="field"><label>Amount</label><input id="wdrEditAmount" ${lock} type="number" min="100" step="any" value="${Number(w.amount)}" style="${inputStyle}" /></div>
+      <div class="field"><label>Method</label>
+        <select id="wdrEditMethod" ${lock} onchange="toggleAdminWdrBank()" style="${inputStyle}">
+          <option value="JazzCash" ${w.method === 'JazzCash' ? 'selected' : ''}>JazzCash</option>
+          <option value="EasyPaisa" ${w.method === 'EasyPaisa' ? 'selected' : ''}>EasyPaisa</option>
+          <option value="Bank" ${w.method === 'Bank' ? 'selected' : ''}>Bank Transfer</option>
+        </select>
+      </div>
+      <div class="field"><label>Account title</label><input id="wdrEditTitle" ${lock} value="${escapeHtml(parsed.title)}" style="${inputStyle}" /></div>
+      <div class="field" id="wdrEditBankField" style="display:${w.method === 'Bank' ? 'block' : 'none'};"><label>Bank name</label><input id="wdrEditBank" ${lock} value="${escapeHtml(parsed.bank)}" style="${inputStyle}" /></div>
+      <div class="field"><label id="wdrEditNumberLbl">${w.method === 'Bank' ? 'Account / IBAN' : 'Account number'}</label><input id="wdrEditNumber" ${lock} value="${escapeHtml(parsed.number)}" style="${inputStyle}" /></div>`,
+      () => {
+        if (!pending) {
+          closeCustomModal();
+          return;
+        }
+        return saveWithdrawalDetails(id);
+      }
+    );
+    const confirmBtn = document.getElementById('modalConfirmBtn');
+    if (confirmBtn) confirmBtn.textContent = pending ? 'Save changes' : 'Close';
+  }
+
+  async function saveWithdrawalDetails(id) {
+    const w = (adminData?.withdrawals || []).find((x) => x.id === id);
+    const currency = document.getElementById('wdrEditCurrency').value.trim().toUpperCase();
+    const method = document.getElementById('wdrEditMethod').value;
+    const amount = Number(document.getElementById('wdrEditAmount').value);
+    const title = document.getElementById('wdrEditTitle').value.trim();
+    const number = document.getElementById('wdrEditNumber').value.trim();
+    const bank = document.getElementById('wdrEditBank')?.value.trim() || '';
+    if (!amount || amount < 100) return showToast('Minimum withdrawal is 100.', true);
+    if (!currency) return showToast('Enter a currency.', true);
+    if (!title || title.length < 3) return showToast('Enter the account title.', true);
+    if (!number || number.length < 6) return showToast('Enter a valid account number.', true);
+    if (method === 'Bank' && bank.length < 2) return showToast('Enter the bank name.', true);
+
+    const accountDetails = method === 'Bank'
+      ? `Title: ${title} | Bank: ${bank} | Account/IBAN: ${number}`
+      : `Title: ${title} | Account: ${number}`;
+    const res = await fetch(`/api/admin/withdrawals/${encodeURIComponent(id)}/details`, {
+      method: 'POST',
+      headers: adminHeaders(),
+      body: JSON.stringify({ amount, currency, method, accountDetails, username: w?.username || '' })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return showToast(data.error || 'Could not update withdrawal', true);
+    closeCustomModal();
+    showToast('Withdrawal details updated');
     fetchAdminOverview();
   }
 

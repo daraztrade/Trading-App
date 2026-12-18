@@ -1062,7 +1062,7 @@
           <div class="field">
             <label>Select Trading Currency</label>
             <select id="tradeCurrencySelect" onchange="onCurrencySelectChange(this.value)">
-              <option value="BTC" selected>BTC-USD</option>
+              <option value="PKR" selected>PKR — Pakistani Rupee</option>
             </select>
           </div>
 
@@ -1076,7 +1076,7 @@
           </div>
 
           <div class="field">
-            <label>Trade Amount (<span id="stakeCurrencyLbl">BTC-USD</span>)</label>
+            <label>Trade Amount (<span id="stakeCurrencyLbl">PKR</span>)</label>
             <input type="number" id="tradeStakeInput" value="500" min="10" step="any" inputmode="decimal" oninput="updateEstReturn()" />
             <div class="quick-stakes">
               <button type="button" class="qs-btn" onclick="setStake(100)">100</button>
@@ -1089,11 +1089,11 @@
           <div class="order-summary">
             <div class="order-summary-row">
               <span>Selected Currency:</span>
-              <strong id="orderCurrSummary" style="color:#a5b4fc;">BTC-USD</strong>
+              <strong id="orderCurrSummary" style="color:#a5b4fc;">PKR</strong>
             </div>
             <div class="order-summary-row">
               <span>Estimated Payout:</span>
-              <strong id="estPayoutDisplay" style="color:#10b981;">625.00 BTC-USD</strong>
+              <strong id="estPayoutDisplay" style="color:#10b981;">625.00 PKR</strong>
             </div>
           </div>
 
@@ -1701,7 +1701,12 @@
     const pair = document.getElementById('pairSelector').value || 'BTC_USDT';
     const price = dashState?.prices?.[pair] || 24911895;
     const labelEl = document.getElementById('activePairLabel');
-    if (labelEl) labelEl.textContent = pairDisplayLabel(pair, true);
+    if (labelEl) {
+      const currency = document.getElementById('tradeCurrencySelect')?.value;
+      labelEl.textContent = pairForCurrency(currency) === pair
+        ? currencyLabel(currency)
+        : pairDisplayLabel(pair, true);
+    }
     document.getElementById('livePriceDisplay').textContent = Number(price).toLocaleString();
     buildHistoricalCandles(price, selectedTimeframe);
   }
@@ -1724,6 +1729,16 @@
     if (c === 'BTC' || c === 'BTC-USD') return 'BTC-USD';
     if (c === 'BTS' || c === 'BTS-USD') return 'BTS-USD';
     return c || 'PKR';
+  }
+
+  function currencyLabel(code) {
+    const c = String(code || '').toUpperCase();
+    const sel = document.getElementById('tradeCurrencySelect');
+    if (sel) {
+      const opt = [...sel.options].find((o) => String(o.value).toUpperCase() === c);
+      if (opt && opt.textContent.trim()) return opt.textContent.trim();
+    }
+    return displayCurrency(c);
   }
 
   function currencyOptionLabel(c) {
@@ -1750,21 +1765,23 @@
       opts.push({ code, label: currencyOptionLabel(c) });
     });
     if (!codes.has('PKR')) opts.unshift({ code: 'PKR', label: 'PKR — Pakistani Rupee' });
+    const pkr = opts.filter((o) => o.code === 'PKR');
     const btc = opts.filter((o) => o.code === 'BTC');
     const bts = opts.filter((o) => o.code === 'BTS');
-    const rest = opts.filter((o) => o.code !== 'BTC' && o.code !== 'BTS');
-    const tailCount = Math.min(6, rest.length);
+    const rest = opts.filter((o) => o.code !== 'PKR' && o.code !== 'BTC' && o.code !== 'BTS');
+    const headCount = Math.max(0, Math.min(rest.length, 19 - pkr.length - btc.length));
     const ordered = [
+      ...pkr,
       ...btc,
-      ...rest.slice(0, rest.length - tailCount),
+      ...rest.slice(0, headCount),
       ...bts,
-      ...rest.slice(rest.length - tailCount)
+      ...rest.slice(headCount)
     ];
     sel.innerHTML = ordered.map((o) =>
       `<option value="${o.code}">${o.label}</option>`
     ).join('');
     const wanted = String(current).toUpperCase();
-    sel.value = ordered.some((o) => o.code === wanted) ? wanted : (btc.length ? 'BTC' : 'PKR');
+    sel.value = ordered.some((o) => o.code === wanted) ? wanted : (pkr.length ? 'PKR' : 'BTC');
   }
 
   async function loadTraderCurrencies() {
@@ -1790,7 +1807,7 @@
     }
 
     const preferred = dashState?.user?.currency || 'PKR';
-    fillCurrencySelect(document.getElementById('tradeCurrencySelect'), list, 'BTC');
+    fillCurrencySelect(document.getElementById('tradeCurrencySelect'), list, 'PKR');
     fillCurrencySelect(document.getElementById('wdrCurrencySelect'), list, preferred);
     const curr = document.getElementById('tradeCurrencySelect').value || 'PKR';
     const shown = displayCurrency(curr);
@@ -1884,7 +1901,7 @@
 
     document.getElementById('countdownSideLabel').textContent = side;
     document.getElementById('countdownSideLabel').style.color = side === 'BUY' ? '#10b981' : '#ef4444';
-    document.getElementById('cdPair').textContent = pairDisplayLabel(trade.pair || '') || '—';
+    document.getElementById('cdPair').textContent = currencyLabel(trade.currency) || '—';
     document.getElementById('cdSide').textContent = side;
     document.getElementById('cdSide').style.color = side === 'BUY' ? '#10b981' : '#ef4444';
     document.getElementById('cdCurrency').textContent = curr;
@@ -1972,7 +1989,7 @@
     document.getElementById('resModalTitle').textContent = won ? 'TRADE WON!' : 'TRADE LOST';
     document.getElementById('resModalTitle').style.color = won ? '#10b981' : '#ef4444';
     document.getElementById('resModalBody').innerHTML = `
-      Pair: <strong>${settled.pair}</strong> (${settled.direction === 'UP' ? 'BUY' : 'SELL'})<br/>
+      Pair: <strong>${escapeHtml(currencyLabel(settled.currency) || settled.pair)}</strong> (${settled.direction === 'UP' ? 'BUY' : 'SELL'})<br/>
       Entry: <strong>${Number(settled.entryPrice).toLocaleString()}</strong> → Exit: <strong>${Number(settled.exitPrice || settled.entryPrice).toLocaleString()}</strong><br/>
       Result: <strong style="color:${won ? '#10b981' : '#ef4444'};">${won ? '+' : ''}${pnl.toLocaleString()} ${curr}</strong>
     `;
@@ -2016,7 +2033,7 @@
     const est = stake + (stake * (selectedPayout / 100));
     document.getElementById('confirmModalBody').innerHTML = `
       Side: <strong style="color:${side === 'BUY' ? '#10b981' : '#ef4444'};">${side}</strong><br/>
-      Pair: <strong>${pair}</strong><br/>
+      Pair: <strong>${escapeHtml(currencyLabel(currency))}</strong><br/>
       Amount: <strong>${stake.toLocaleString()} ${currency}</strong><br/>
       Duration: <strong>${selectedDuration}s</strong> (+${selectedPayout}%)<br/>
       Est. payout if win: <strong style="color:#10b981;">${est.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${currency}</strong>
